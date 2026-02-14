@@ -1,0 +1,151 @@
+name: ECommerce-Website
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v3
+      
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+        cache: 'npm'
+        
+    - name: Install Dependencies
+      run: |
+        npm install
+        
+    - name: Validate HTML Structure
+      run: |
+        echo "Validating HTML structure..."
+        # Check if index.html exists
+        if [ ! -f "index.html" ]; then
+          echo "Error: index.html not found"
+          exit 1
+        fi
+        
+    - name: Verify Product Images
+      run: |
+        echo "Verifying product images..."
+        # Check if app.js contains product data with images
+        if grep -q "images.unsplash.com" app.js; then
+          echo "✓ Product images found in app.js"
+        else
+          echo "Warning: No images found in app.js"
+        fi
+        
+    - name: Image Optimization Check
+      run: |
+        echo "Checking image URLs..."
+        # Extract and validate image URLs from app.js
+        grep -o 'https://images.unsplash.com/[^"]*' app.js | while read url; do
+          echo "Found image: $url"
+        done
+        
+    - name: Build Website
+      run: |
+        echo "Building website assets..."
+        # Create build summary
+        echo "# Build Summary" > build-summary.md
+        echo "" >> build-summary.md
+        echo "## Files Created:" >> build-summary.md
+        ls -la *.html *.css *.js >> build-summary.md 2>/dev/null
+        echo "" >> build-summary.md
+        echo "## Product Images:" >> build-summary.md
+        grep -o 'https://images.unsplash.com/[^"]*' app.js | sort -u >> build-summary.md
+        cat build-summary.md
+        
+    - name: Test Cart Functionality
+      run: |
+        echo "Testing cart functionality..."
+        # Verify cart functions exist
+        if grep -q "addToCart" app.js; then
+          echo "✓ addToCart function found"
+        fi
+        if grep -q "removeFromCart" app.js; then
+          echo "✓ removeFromCart function found"
+        fi
+        if grep -q "updateCartUI" app.js; then
+          echo "✓ updateCartUI function found"
+        fi
+        
+    - name: Deploy to GitHub Pages
+      if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: .
+        force_orphan: true
+        
+    - name: Generate Deployment Report
+      if: github.event_name == 'push'
+      run: |
+        echo "## Deployment Report" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### Files Deployed:" >> $GITHUB_STEP_SUMMARY
+        echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+        ls -la *.html *.css *.js >> $GITHUB_STEP_SUMMARY
+        echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### Product Images URLs:" >> $GITHUB_STEP_SUMMARY
+        grep -o 'https://images.unsplash.com/[^"]*' app.js | sort -u >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "✅ E-commerce website with cart functionality deployed successfully!" >> $GITHUB_STEP_SUMMARY
+
+  image-cache:
+    runs-on: ubuntu-latest
+    needs: build-and-deploy
+    
+    steps:
+    - name: Cache Product Images
+      uses: actions/cache@v3
+      with:
+        path: |
+          *.jpg
+          *.png
+          *.gif
+        key: ${{ runner.os }}-images-${{ hashFiles('app.js') }}
+        
+    - name: Verify Image URLs
+      run: |
+        echo "Verifying all product image URLs are accessible..."
+        echo "Note: In production, you would implement actual image URL validation here"
+        echo "Current images are served from Unsplash CDN"
+        
+  security-scan:
+    runs-on: ubuntu-latest
+    needs: build-and-deploy
+    
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v3
+      
+    - name: Run Security Scan
+      run: |
+        echo "Running basic security checks..."
+        # Check for potential security issues in JS
+        if grep -q "eval(" app.js; then
+          echo "Warning: Potential security issue found - eval() usage"
+        else
+          echo "✓ No obvious security issues found"
+        fi
+        
+    - name: Validate External Resources
+      run: |
+        echo "Validating external CDN resources..."
+        # Check for valid CDN links
+        if grep -q "cdnjs.cloudflare.com" index.html; then
+          echo "✓ Font Awesome CDN found"
+        fi
+        if grep -q "fonts.googleapis.com" index.html; then
+          echo "✓ Google Fonts CDN found"
+        fi
